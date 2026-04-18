@@ -1,0 +1,5 @@
+// Ignore the .env file which contains sensitive environment variables
+  
+  .env 
+// Ignore node_modules directory which contains installed dependencies
+node_modules/

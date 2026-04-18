@@ -1,0 +1,113 @@
+import supertest from 'supertest';
+import app from '../../server';
+import client from '../../database';
+
+const request = supertest(app);
+
+const getToken = async (): Promise<string> => {
+    await request.post('/users').send({
+        firstName: 'Misk', lastName: 'Qadi', password: '12345'
+    });
+    const res = await request.post('/users/login').send({
+        firstName: 'Misk', lastName: 'Qadi', password: '12345'
+    });
+    return res.body.token;
+};
+
+const createProduct = async (token: string): Promise<number> => {
+    const res = await request.post('/products').set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Test Product', price: 10.99 });
+    return res.body.product.id;
+};
+
+const createUser = async (): Promise<number> => {
+    const res = await request.post('/users').send({
+        firstName: 'Misk', lastName: 'Qadi', password: '12345'
+    });
+    return res.body.user.id;
+};
+
+const createOrder = async (userId: number): Promise<number> => {
+    const res = await request.post('/orders').send({ userId });
+    return res.body.id;
+};
+
+const setupOrderProduct = async (token: string): Promise<{ orderId: number, productId: number }> => {
+    const userId = await createUser();
+    const productId = await createProduct(token);
+    const orderId = await createOrder(userId);
+
+    await request.post('/orders_products').set('Authorization', `Bearer ${token}`).send({ orderId, productId, quantity: 10 });
+    return { orderId, productId };
+};
+
+describe('Order_Products Endpoints', () => {
+
+    beforeEach(async () => {
+        const conn = await client.connect();
+        await conn.query('TRUNCATE TABLE "orders-products" RESTART IDENTITY CASCADE');
+        await conn.query('TRUNCATE TABLE orders RESTART IDENTITY CASCADE');
+        await conn.query('TRUNCATE TABLE products RESTART IDENTITY CASCADE');
+        await conn.query('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+        conn.release();
+    });
+
+    describe('GET /orders_products', () => {
+        it('should return all order products with valid token', async () => {
+            const token = await getToken();
+            const res = await request.get('/orders_products')
+                .set('Authorization', `Bearer ${token}`);
+            expect(res.status).toBe(200);
+            expect(res.body.order_products).toEqual(jasmine.any(Array));
+            expect(res.body.message).toEqual('Order products retrieved successfully');
+        });
+        it('should return 401 without token', async () => {
+            const res = await request.get('/orders_products');
+            expect(res.status).toBe(401);
+        });
+    });
+
+
+    describe('DELETE /orders_products', () => {
+        it('should delete a product from an order with valid token', async () => {
+            const token = await getToken();
+            const { orderId, productId } = await setupOrderProduct(token);
+            const res = await request.delete('/orders_products')
+                .set('Authorization', `Bearer ${token}`).send({ orderId, productId });
+
+            expect(res.status).toBe(200);
+            expect(res.body.message).toEqual('Product deleted from order successfully');
+            expect(res.body.order_product.orderId).toEqual(orderId);
+            expect(res.body.order_product.productId).toEqual(productId);
+        });
+
+        it('should return 401 without token', async () => {
+            const res = await request.delete('/orders_products')
+                .send({ orderId: 1, productId: 1 });
+            expect(res.status).toBe(401);
+        });
+    });
+
+    describe('PUT /orders_products', () => {
+        it('should update quantity of a product in an order with valid token', async () => {
+            const token = await getToken();
+            const { orderId, productId } = await setupOrderProduct(token);
+            const res = await request.put('/orders_products')
+                .set('Authorization', `Bearer ${token}`).send({ orderId, productId, quantity: 100 });
+
+            expect(res.status).toBe(200);
+            expect(res.body.message).toEqual('Product updated in order successfully');
+            expect(res.body.order_product.quantity).toEqual(100);
+            expect(res.body.order_product.orderId).toEqual(orderId);
+            expect(res.body.order_product.productId).toEqual(productId);
+        });
+
+        it('should return 401 without token', async () => {
+            const res = await request
+                .put('/orders_products')
+                .send({ orderId: 1, productId: 1, quantity: 99 });
+            expect(res.status).toBe(401);
+        });
+    });
+
+});
