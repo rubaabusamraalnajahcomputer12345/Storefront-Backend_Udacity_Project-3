@@ -81,7 +81,7 @@ const update = async (req, res) => {
 const orderRoutes = (app) => {
     app.get('/orders/:id', verifyAuthToken_1.default, getActiveOrdersByUser);
     app.get('/orders', verifyAuthToken_1.default, index);
-    app.post('/orders', create);
+    app.post('/orders', verifyAuthToken_1.default, create);
     app.delete('/orders/:id', verifyAuthToken_1.default, deleteOrder);
     app.put('/orders/:id', verifyAuthToken_1.default, update);
 };

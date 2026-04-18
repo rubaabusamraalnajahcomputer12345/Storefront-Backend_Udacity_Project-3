@@ -27,15 +27,15 @@ const createUser = async (): Promise<number> => {
     return res.body.user.id;
 };
 
-const createOrder = async (userId: number): Promise<number> => {
-    const res = await request.post('/orders').send({ userId });
+const createOrder = async (userId: number, token: string): Promise<number> => {
+    const res = await request.post('/orders').set('Authorization', `Bearer ${token}`).send({ userId });
     return res.body.id;
 };
 
 const setupOrderProduct = async (token: string): Promise<{ orderId: number, productId: number }> => {
     const userId = await createUser();
     const productId = await createProduct(token);
-    const orderId = await createOrder(userId);
+    const orderId = await createOrder(userId, token);
 
     await request.post('/orders_products').set('Authorization', `Bearer ${token}`).send({ orderId, productId, quantity: 10 });
     return { orderId, productId };
